@@ -93,9 +93,9 @@ class MailTD(_BaseClient):
 
         from mailtd import MailTD
 
-        client = MailTD("tm_pro_...")
-        account = client.accounts.create("test@mail.td", password="pass123")
-        messages = client.messages.list(account.id)
+        client = MailTD("td_...")
+        account = client.accounts.create("alice", password="pass123")
+        messages, page = client.messages.list(account.id)
     """
 
     def __init__(self, token: str = "", base_url: str = "https://api.mail.td"):

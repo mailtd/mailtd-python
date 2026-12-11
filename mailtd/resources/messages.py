@@ -3,10 +3,22 @@ from __future__ import annotations
 from typing import Optional, List, Tuple, TYPE_CHECKING
 
 from mailtd.client import _from_dict
-from mailtd.types import EmailSummary, EmailDetail, Attachment
+from mailtd.types import EmailSummary, EmailDetail, Attachment, MailAuthResults
 
 if TYPE_CHECKING:
     from mailtd.client import _BaseClient
+
+
+def _parse_auth_results(raw: object) -> Optional[MailAuthResults]:
+    if isinstance(raw, dict):
+        return _from_dict(MailAuthResults, raw)
+    return None
+
+
+def _parse_email_summary(raw: dict) -> EmailSummary:
+    item = dict(raw)
+    item["auth_results"] = _parse_auth_results(item.get("auth_results"))
+    return _from_dict(EmailSummary, item)
 
 
 class Messages:
@@ -20,8 +32,8 @@ class Messages:
             account_id: Account ID (UUID) or email address.
         """
         data = self._client._request("GET", f"/api/accounts/{account_id}/messages", params={"page": page})
-        msgs = [_from_dict(EmailSummary, m) for m in data["messages"]]
-        return msgs, data["page"]
+        msgs = [_parse_email_summary(m) for m in (data.get("messages") or [])]
+        return msgs, data.get("page", page)
 
     def get(self, account_id: str, message_id: str) -> EmailDetail:
         """Get a single message with full body and attachment metadata.
@@ -30,8 +42,10 @@ class Messages:
             account_id: Account ID (UUID) or email address.
         """
         data = self._client._request("GET", f"/api/accounts/{account_id}/messages/{message_id}")
-        data["attachments"] = [_from_dict(Attachment, a) for a in data.get("attachments", [])]
-        return _from_dict(EmailDetail, data)
+        item = dict(data)
+        item["attachments"] = [_from_dict(Attachment, a) for a in (item.get("attachments") or [])]
+        item["auth_results"] = _parse_auth_results(item.get("auth_results"))
+        return _from_dict(EmailDetail, item)
 
     def delete(self, account_id: str, message_id: str) -> None:
         """Delete a single message.

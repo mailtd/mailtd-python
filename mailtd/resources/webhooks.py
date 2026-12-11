@@ -16,7 +16,7 @@ class Webhooks:
     def list(self) -> List[Webhook]:
         """List all webhooks."""
         data = self._client._request("GET", "/api/user/webhooks")
-        return [_from_dict(Webhook, w) for w in data["webhooks"]]
+        return [_from_dict(Webhook, w) for w in (data.get("webhooks") or [])]
 
     def create(self, url: str, *, events: Optional[List[str]] = None) -> Webhook:
         """Create a webhook. URL must be HTTPS. Max 1 per user."""
@@ -36,4 +36,4 @@ class Webhooks:
     def list_deliveries(self, webhook_id: str) -> List[WebhookDelivery]:
         """List delivery attempts for a webhook (last 20)."""
         data = self._client._request("GET", f"/api/user/webhooks/{webhook_id}/deliveries")
-        return [_from_dict(WebhookDelivery, d) for d in data["deliveries"]]
+        return [_from_dict(WebhookDelivery, d) for d in (data.get("deliveries") or [])]

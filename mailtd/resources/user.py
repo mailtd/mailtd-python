@@ -4,7 +4,8 @@ from typing import Optional, List, Tuple, TYPE_CHECKING
 
 from mailtd.client import _from_dict
 from mailtd.crypto import _build_reset_password_body
-from mailtd.types import ProUser, Account, AccountPage, EmailSummary
+from mailtd.resources.messages import _parse_email_summary
+from mailtd.types import ProUser, Account, AccountPage, EmailSummary, MailAuthSettings
 
 if TYPE_CHECKING:
     from mailtd.client import _BaseClient
@@ -15,8 +16,25 @@ class User:
         self._client = client
 
     def get_me(self) -> ProUser:
-        """Get the authenticated Pro user's profile."""
+        """Get the authenticated user's profile."""
         return _from_dict(ProUser, self._client._request("GET", "/api/user/me"))
+
+    def get_mail_auth(self) -> MailAuthSettings:
+        """Get Pro email authentication (SPF/DKIM/DMARC) verification & anti-spoofing settings."""
+        return _from_dict(MailAuthSettings, self._client._request("GET", "/api/user/mail-auth"))
+
+    def update_mail_auth(
+        self, *, verify_enabled: bool, reject_spoofed: bool
+    ) -> MailAuthSettings:
+        """Update Pro email authentication (SPF/DKIM/DMARC) settings."""
+        body = {
+            "verify_enabled": bool(verify_enabled),
+            "reject_spoofed": bool(reject_spoofed),
+        }
+        return _from_dict(
+            MailAuthSettings,
+            self._client._request("PUT", "/api/user/mail-auth", json=body),
+        )
 
     def list_accounts_page(self, *, cursor: str = "") -> AccountPage:
         """List a page of mailboxes with cursor-based pagination."""
@@ -24,7 +42,7 @@ class User:
         if cursor:
             params["cursor"] = cursor
         data = self._client._request("GET", "/api/user/accounts", params=params or None)
-        accounts = [_from_dict(Account, a) for a in data["accounts"]]
+        accounts = [_from_dict(Account, a) for a in (data.get("accounts") or [])]
         return AccountPage(accounts=accounts, next_cursor=data.get("next_cursor", ""))
 
     def list_accounts(self) -> List[Account]:
@@ -76,5 +94,5 @@ class User:
             account_id: Account ID (UUID) or email address.
         """
         data = self._client._request("GET", f"/api/user/accounts/{account_id}/messages", params={"page": page})
-        msgs = [_from_dict(EmailSummary, m) for m in data["messages"]]
-        return msgs, data["page"]
+        msgs = [_parse_email_summary(m) for m in (data.get("messages") or [])]
+        return msgs, data.get("page", page)

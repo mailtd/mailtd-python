@@ -26,8 +26,8 @@ from mailtd import MailTD
 
 client = MailTD("td_...")
 
-# Create a temporary email address
-account = client.accounts.create("test@mail.td", password="mypassword")
+# Create a temporary email address (omitting @domain auto-assigns a system/Pro domain)
+account = client.accounts.create("alice", password="mypassword")
 
 # List messages
 messages, page = client.messages.list(account.id)
@@ -45,7 +45,7 @@ print(msg.subject, msg.text_body)
 
 ## Authentication
 
-All API calls require a Pro API Token (`td_...`). Pass it when creating the client:
+API calls use a Free or Pro API Token (`td_...`), created at [mail.td/pro/tokens](https://mail.td/pro/tokens). Pass it when creating the client:
 
 ```python
 # With a token string
@@ -65,7 +65,9 @@ with MailTD("td_...") as client:
 
 ```python
 domains = client.accounts.list_domains()
-account = client.accounts.create("user@mail.td", password="pass123")
+account = client.accounts.create("alice", password="pass123")        # auto-assigns domain
+account = client.accounts.create("alice")                            # auto-assigns domain & random password
+account = client.accounts.create("alice@custom.com", password="...") # Pro custom domain
 info = client.accounts.get(account_id)
 client.accounts.reset_password(account_id, password="newpass")
 client.accounts.delete(account_id)
@@ -122,6 +124,8 @@ url = client.billing.get_portal_url()
 
 ```python
 me = client.user.get_me()
+mail_auth = client.user.get_mail_auth()
+client.user.update_mail_auth(verify_enabled=True, reject_spoofed=False)
 accounts = client.user.list_accounts()
 client.user.delete_account(account_id)
 client.user.reset_account_password(account_id, password="newpass")
@@ -134,7 +138,7 @@ messages, page = client.user.list_account_messages(account_id)
 from mailtd import MailTD, APIError
 
 try:
-    client.accounts.create("taken@mail.td", password="...")
+    client.accounts.create("taken", password="...")
 except APIError as e:
     print(e.status)  # 409
     print(e.code)    # "address_taken"
@@ -146,7 +150,7 @@ except APIError as e:
 - [API Documentation](https://docs.mail.td) — Full API reference
 - [Node.js SDK](https://www.npmjs.com/package/mailtd) — `npm install mailtd`
 - [Go SDK](https://github.com/mailtd/mailtd-go) — `go get github.com/mailtd/mailtd-go`
-- [CLI](https://github.com/mailtd/mailcx-cli) — Command-line tool
+- [CLI](https://github.com/mailtd/mailtd-cli) — Command-line tool (`brew install mailtd/tap/mailtd`)
 
 ## License
 

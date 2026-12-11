@@ -16,7 +16,7 @@ class Domains:
     def list(self) -> List[ProDomain]:
         """List custom domains."""
         data = self._client._request("GET", "/api/user/domains")
-        return [_from_dict(ProDomain, d) for d in data["domains"]]
+        return [_from_dict(ProDomain, d) for d in (data.get("domains") or [])]
 
     def create(self, domain: str) -> dict:
         """Add a custom domain. Returns DNS records for verification."""

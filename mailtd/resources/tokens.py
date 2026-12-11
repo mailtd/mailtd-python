@@ -16,7 +16,7 @@ class Tokens:
     def list(self) -> List[Token]:
         """List all API tokens."""
         data = self._client._request("GET", "/api/user/tokens")
-        return [_from_dict(Token, t) for t in data["tokens"]]
+        return [_from_dict(Token, t) for t in (data.get("tokens") or [])]
 
     def create(self, name: Optional[str] = None) -> dict:
         """Create an API token. The full token value is only returned once."""

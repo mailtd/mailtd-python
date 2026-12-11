@@ -36,6 +36,24 @@ class CreateAccountResult:
     id: str
     address: str
     token: str
+    password: Optional[str] = None
+
+
+@dataclass
+class MailAuthResults:
+    spf: str = ""
+    dkim: str = ""
+    dmarc: str = ""
+    dkim_domain: str = ""
+    dkim_selector: str = ""
+    from_domain: str = ""
+    mailfrom_domain: str = ""
+
+
+@dataclass
+class MailAuthSettings:
+    verify_enabled: bool = False
+    reject_spoofed: bool = False
 
 
 @dataclass
@@ -56,6 +74,7 @@ class EmailSummary:
     size: int
     is_read: bool
     created_at: str
+    auth_results: Optional[MailAuthResults] = None
 
 
 @dataclass
@@ -70,6 +89,7 @@ class EmailDetail:
     text_body: Optional[str]
     html_body: Optional[str]
     attachments: List[Attachment]
+    auth_results: Optional[MailAuthResults] = None
 
 
 @dataclass
@@ -85,6 +105,8 @@ class ProUser:
     domain_count: int
     created_at: str
     downgraded: bool
+    mail_auth_verify: bool = False
+    mail_auth_reject_spoofed: bool = False
 
 
 @dataclass
