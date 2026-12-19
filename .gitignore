@@ -1,8 +1,5 @@
 __pycache__/
+*.py[cod]
 *.egg-info/
 dist/
 build/
-.eggs/
-*.pyc
-.DS_Store
-.venv/

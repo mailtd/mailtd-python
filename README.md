@@ -1,157 +1,178 @@
-# mailtd
+<p align="center">
+  <a href="https://mail.td">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://mail.td/logo-dark.svg">
+      <img src="https://mail.td/logo.svg" width="220" alt="Mail.td">
+    </picture>
+  </a>
+</p>
 
-[![PyPI version](https://img.shields.io/pypi/v/mailtd.svg)](https://pypi.org/project/mailtd/)
-[![PyPI downloads](https://static.pepy.tech/badge/mailtd/month)](https://pepy.tech/project/mailtd)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.9%2B-3776AB" alt="Python 3.9+">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4C9A2A" alt="MIT License"></a>
+</p>
 
-Official Python SDK for [Mail.td](https://mail.td) — temp mail & temporary email with REST API, webhooks, and custom domains. Instant inboxes, password protected, sign in from any device.
+# Mail.td Python SDK
 
-- **Temp Mail API** — Create and manage temporary email addresses programmatically
-- **Webhooks** — Get notified in real-time when emails arrive
-- **Custom Domains** — Use your own domain for branded temporary mailboxes
-- **Password Protected** — Sign in to the same mailbox from any device
+Official Python (`>=3.9`) SDK for **[Mail.td](https://mail.td)** — a receive-only email platform for **Personal Mailboxes** and **Email Testing (Private Inboxes)**.
 
-## Install
+### What you can do
+
+- **Personal Mailboxes** — create receive-only mailboxes on system or verified custom domains, list and read incoming emails (plain text, HTML, attachments), and manage webhooks and API tokens.
+- **Email Testing / Private Inboxes** — receive mail on unlimited `*@domain` addresses for QA, staging, and automated tests, wait for incoming emails with server-side `?wait=` long-polling, inject synthetic test emails over HTTP, and configure rules.
+- **Pure Python stdlib** — zero third-party runtime dependencies, typed dataclasses (`PEP 561`), context manager support (`with MailTD(...) as client:`), and automatic retries for read-only requests on HTTP 429 and 503. Writes and reads with `?delete` are never replayed by the retry loop.
+
+## Installation
+
+The v3 SDK uses the Mail.td HTTP API v2. With Python 3.9 or newer, create a virtual environment and install the published package.
 
 ```bash
-pip install mailtd
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install mailtd
 ```
 
-Requires Python 3.9+.
+This guide describes the source in this checkout. To try it before release, install the SDK directory containing `pyproject.toml` instead. From that directory, run `python -m pip install .` in your virtual environment.
 
 ## Quick Start
 
+### Personal Mailboxes
+
+1. Sign in to [API Tokens](https://mail.td/pro/tokens) and select your personal workspace. Create a personal API token (`personal_full`) and copy its `td_` value.
+2. Set `MAILTD_TOKEN` to that token and `MAILTD_MAILBOX_PASSWORD` to a new, strong password for the mailbox. Keep both private. In Bash, paste each value at the hidden prompt.
+
+```bash
+read -r -s -p "Mail.td API token: " MAILTD_TOKEN
+echo
+read -r -s -p "New mailbox password: " MAILTD_MAILBOX_PASSWORD
+echo
+export MAILTD_TOKEN MAILTD_MAILBOX_PASSWORD
+```
+
+3. Save the example as `first_mail.py` and run `python first_mail.py`. Each run creates a new mailbox.
+4. Send an email from your usual email app to the printed address within 60 seconds. The program prints the first message’s subject and plain text. Mail.td only receives mail. Use a test message without sensitive information.
+
+`list_system_domains()` returns system domain names only. `list_available_domains()` also includes your verified custom domains when Pro is active. Each `MailboxDomain` has a `domain` attribute.
+
 ```python
+import os
+from secrets import token_hex
 from mailtd import MailTD
 
-client = MailTD("td_...")
+with MailTD(os.environ["MAILTD_TOKEN"]) as client:
+    domains = client.list_available_domains()
+    if not domains:
+        raise RuntimeError("No mailbox domains available")
+    account = client.create_account(
+        f"inbox-{token_hex(6)}@{domains[0].domain}",
+        password=os.environ["MAILTD_MAILBOX_PASSWORD"],
+    )
 
-# Create a temporary email address (omitting @domain auto-assigns a system/Pro domain)
-account = client.accounts.create("alice", password="mypassword")
-
-# List messages
-messages, page = client.messages.list(account.id)
-
-# Get a message
-msg = client.messages.get(account.id, messages[0].id)
-print(msg.subject, msg.text_body)
+    print("Send email to", account["address"], flush=True)
+    print("Mailbox ID", account["id"])
+    first = client.wait_for_account_email(account["id"], timeout=60)
+    if first:
+        message = client.get_account_message(account["id"], first["id"])
+        print(message["subject"], message["text_body"])
+    else:
+        print("No message arrived within 60 seconds")
 ```
 
-## Use Cases
+If the wait expires, the mailbox still exists. Keep its ID and call `client.list_account_messages(account["id"], page=1)` with that ID to check again. Rerunning the entire example creates another address.
 
-- **Automated testing** — Create temp mail addresses in CI/CD to test signup flows, OTP verification, and transactional emails
-- **Email verification testing** — Validate that your app sends the right emails with the right content
-- **QA environments** — Give each test run its own mailbox, then tear it down
+### Email Testing / Private Inboxes
 
-## Authentication
-
-API calls use a Free or Pro API Token (`td_...`), created at [mail.td/pro/tokens](https://mail.td/pro/tokens). Pass it when creating the client:
+Signup creates your hosted domain automatically. Call `client.catchall.list_domains()` with a personal token and select the domain marked `is_hosted_subdomain`. A scoped token lists domains in its bound workspace. Send a message to `alice@` followed by your actual domain. You can use this address immediately without creating a mailbox.
 
 ```python
-# With a token string
-client = MailTD("td_...")
+import os
+from mailtd import MailTD
 
-# With custom base URL
-client = MailTD("td_...", base_url="https://api.mail.td")
-
-# As context manager
-with MailTD("td_...") as client:
-    messages, _ = client.messages.list(account_id)
+with MailTD(os.environ["MAILTD_TOKEN"]) as client:
+    # "private" queries all active private domains (or pass an exact domain).
+    # "alice" is any recipient prefix before @ (e.g. alice@t-abc12345.qmq.me; use "*" for all inboxes).
+    page = client.catchall.wait_for_email("private", "alice", wait="30s")
+    if page.msgs:
+        latest = page.msgs[0]
+        message = client.catchall.get_message(latest.domain, latest.id)
+        print(message.subject, message.text_plain)
+    else:
+        print("No message arrived within 30 seconds")
 ```
 
-## Resources
+Any `*@<your-domain>` address works without pre-creating mailboxes. `wait` accepts duration strings (`"30s"`, `"1m"`) or numeric seconds (`wait=30`, `wait=2.5`); call `client.catchall.list_messages("private", "alice")` to fetch immediately without waiting.
 
-### Accounts
+## Help and troubleshooting
 
-```python
-domains = client.accounts.list_domains()
-account = client.accounts.create("alice", password="pass123")        # auto-assigns domain
-account = client.accounts.create("alice")                            # auto-assigns domain & random password
-account = client.accounts.create("alice@custom.com", password="...") # Pro custom domain
-info = client.accounts.get(account_id)
-client.accounts.reset_password(account_id, password="newpass")
-client.accounts.delete(account_id)
-```
+Run `python -m pydoc mailtd.MailTD` to see the available client methods.
 
-### Messages
-
-```python
-messages, page = client.messages.list(account_id)
-msg = client.messages.get(account_id, message_id)
-eml = client.messages.get_source(account_id, message_id)
-attachment = client.messages.get_attachment(account_id, message_id, 0)
-client.messages.mark_as_read(account_id, message_id)
-count = client.messages.batch_mark_as_read(account_id, all=True)
-client.messages.delete(account_id, message_id)
-```
-
-### Domains (Pro)
-
-```python
-domains = client.domains.list()
-result = client.domains.create("example.com")
-status = client.domains.verify(domain_id)
-client.domains.delete(domain_id)
-```
-
-### Webhooks (Pro)
-
-```python
-webhook = client.webhooks.create("https://example.com/hook", events=["email.received"])
-deliveries = client.webhooks.list_deliveries(webhook.id)
-secret = client.webhooks.rotate_secret(webhook.id)
-client.webhooks.delete(webhook.id)
-```
-
-### Tokens (Pro)
-
-```python
-result = client.tokens.create("CI Token")
-tokens = client.tokens.list()
-client.tokens.revoke(token_id)
-```
-
-### Billing (Pro)
-
-```python
-status = client.billing.get_status()
-client.billing.cancel()
-client.billing.resume()
-url = client.billing.get_portal_url()
-```
-
-### User (Pro)
-
-```python
-me = client.user.get_me()
-mail_auth = client.user.get_mail_auth()
-client.user.update_mail_auth(verify_enabled=True, reject_spoofed=False)
-accounts = client.user.list_accounts()
-client.user.delete_account(account_id)
-client.user.reset_account_password(account_id, password="newpass")
-messages, page = client.user.list_account_messages(account_id)
-```
+- **Missing method** — Check which SDK version your project uses. The installation section explains how to run this checkout.
+- **401 or 403** — Verify the token and workspace. A scoped testing token cannot create a personal mailbox.
+- **No private mail** — Confirm that the recipient uses your active domain and the same local part as the example (`alice`). Check whether a DROP rule matched.
 
 ## Error Handling
 
-```python
-from mailtd import MailTD, APIError
+All non-2xx API responses raise `APIError` with structured status, error code, message, `request_id`, and `details`:
 
-try:
-    client.accounts.create("taken", password="...")
-except APIError as e:
-    print(e.status)  # 409
-    print(e.code)    # "address_taken"
+```python
+import os
+from mailtd import APIError, MailTD
+
+with MailTD(os.environ["MAILTD_TOKEN"]) as client:
+    try:
+        client.catchall.list_domains()
+    except APIError as err:
+        print(err.status, err.code, err.message, err.request_id)
 ```
 
-## Links
+## Personal mailbox operations
 
-- [Website](https://mail.td) — Temp mail & temporary email with REST API
-- [API Documentation](https://docs.mail.td) — Full API reference
-- [Node.js SDK](https://www.npmjs.com/package/mailtd) — `npm install mailtd`
-- [Go SDK](https://github.com/mailtd/mailtd-go) — `go get github.com/mailtd/mailtd-go`
-- [CLI](https://github.com/mailtd/mailtd-cli) — Command-line tool (`brew install mailtd/tap/mailtd`)
+`client.list_user_accounts(cursor=..., q=...)` returns owned accounts and a next cursor. `client.wait_for_account_email(account_id, subject="login", sender="example.org")` polls page one for a case-insensitive match, including existing mail. Defaults are a 30-second polling window and 1.5-second interval. Expiry returns `None`. HTTP timeouts and retries apply separately.
+
+Use `get_account_message_source(account_id, message_id)` and `download_account_attachment(account_id, message_id, index)` for bytes. `mark_account_message_read(account_id, message_id)` marks one message read. `clear_account_messages(account_id)` deletes all messages in that mailbox.
+
+## Private SSE
+
+```python
+from contextlib import closing
+from threading import Event
+
+stop = Event()
+with closing(client.catchall.stream_messages("private", "alice", backfill=True, cancel=stop)) as stream:
+    for message in stream:
+        print(message["id"], message["subject"])
+        break
+```
+
+Use `closing` for early exit. Another thread can call `stop.set()` to interrupt backoff or stop at the next line, heartbeat or socket timeout. Keep the read timeout above the server heartbeat interval (25 seconds).
+
+SSE uses the client's Bearer header. Use a token bound to the target workspace. API tokens ignore `X-Tenant-Id`. Omit the inbox to subscribe across the domain. Summaries include the message ID, domain ID, local part, sender, subject, raw size and optional tags. Fetch details by ID when needed.
+
+The subscription uses the client's retry budget (default 3 reconnects in total) for disconnects, server drain, HTTP 429 and 503. Authentication failures and stream errors such as `quota_exceeded` or `slow_consumer` terminate the subscription. In-stream API errors retain HTTP status 200. Check the error code. Exhaustion raises or returns an error.
+
+Optional backfill opens the new stream first, then reads the newest 50 inbox rows, oldest first within that page. This consumes read quota and can include earlier mail. The last 512 message IDs are deduplicated. Larger gaps require reconciliation through the paginated inbox API. Backfill is off by default.
+
+## Scoped credentials and injection
+
+Administrators can create `catchall_scoped` tokens in personal and team workspaces. Choose `read`, `write` or `admin`. Omitting scope retains the server default of `admin`. Never send scope with `personal_full`. Keep the returned one-time token secret.
+
+```python
+issued = client.tokens.create("CI reader", access_mode="catchall_scoped", scope="read")
+result = client.catchall.inject_email(domain, "alice", raw)
+if not result.dropped:
+    print(result.id)
+```
+
+DROP keeps `status="dropped"`, `domain` and `to` with `dropped=True` and `id=None`. Stored responses keep the original ID.
+
+## API gateways
+
+`base_url` accepts an origin, a proxy prefix, or a URL ending in `/api` or `/api/v2`. Set `exact_base_url=True` if your gateway already routes a custom path directly to API v2.
+
+## Documentation
+
+Full API reference, webhook signing guide, and MCP integration docs: [https://mail.td/api](https://mail.td/api).
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE).

@@ -1,22 +1,23 @@
 [build-system]
-requires = ["setuptools>=68.0", "wheel"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "mailtd"
-version = "2.1.0"
-description = "Official Python SDK for Mail.td — temp mail & temporary email with REST API, webhooks, and custom domains."
+version = "3.0.0"
+description = "Official Mail.td API v2 Python SDK for Email Testing, Private Inboxes, and Personal Mailboxes (pure stdlib)"
 readme = "README.md"
-license = {text = "MIT"}
 requires-python = ">=3.9"
-dependencies = ["httpx>=0.25.0", "argon2-cffi>=23.1.0"]
-keywords = ["temp-mail", "temporary-email", "disposable-email", "email-testing", "email-api", "test-email", "email-verification", "mailtd", "mail-td", "sdk"]
-authors = [{name = "Mail.td"}]
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
 
 [project.urls]
-Homepage = "https://mail.td"
-Documentation = "https://docs.mail.td"
+Documentation = "https://mail.td/api"
 Repository = "https://github.com/mailtd/mailtd-python"
 
 [tool.setuptools.packages.find]
 include = ["mailtd*"]
+
+[tool.setuptools.package-data]
+mailtd = ["py.typed"]
