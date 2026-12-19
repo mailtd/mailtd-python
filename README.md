@@ -5,6 +5,8 @@
 </p>
 
 <p align="center">
+  <a href="https://pypi.org/project/mailtd/"><img src="https://img.shields.io/pypi/v/mailtd" alt="PyPI Version"></a>
+  <a href="https://pypi.org/project/mailtd/"><img src="https://img.shields.io/pypi/dm/mailtd" alt="PyPI Downloads"></a>
   <img src="https://img.shields.io/badge/Python-3.9%2B-3776AB" alt="Python 3.9+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4C9A2A" alt="MIT License"></a>
 </p>
