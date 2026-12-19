@@ -35,6 +35,30 @@ This guide describes the source in this checkout. To try it before release, inst
 
 ## Quick Start
 
+### Create a random mailbox
+
+The generated password is six characters long and includes uppercase letters, lowercase letters and digits.
+
+Each call generates an address on a system domain and a new password. With no API token, the SDK computes proof of work locally. A personal API token skips this step. The SDK keeps the original client credentials unchanged and never switches to guest mode on an authentication error.
+
+Save this as `quick.py` and run `python quick.py`. To create a mailbox under your personal account instead, replace `MailTD()` with `MailTD(token)` using your personal API token.
+
+```python
+from mailtd import MailTD
+
+with MailTD() as client:
+    box = client.quick()
+    print("Send a message to", box.address, flush=True)
+
+with MailTD(box.token) as inbox:
+    message = inbox.wait_for_account_email(box.id)
+    print(message["subject"] if message else "No message arrived within 30 seconds")
+```
+
+Save `box.password` and `box.token` securely. The returned `QuickMailbox` hides both in its default representation. This SDK is synchronous. In an asyncio application, run `await asyncio.to_thread(client.quick)` to keep the event loop responsive.
+
+Only an explicit server challenge can trigger another creation attempt. The SDK waits at least one second between attempts, reuses the same address and password, and handles up to three difficulty increases. It does not repeat a failed POST on a network error or HTTP 429.
+
 ### Personal Mailboxes
 
 1. Sign in to [API Tokens](https://mail.td/pro/tokens) and select your personal workspace. Create a personal API token (`personal_full`) and copy its `td_` value.

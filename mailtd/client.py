@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import secrets
+import string
 import time
 import urllib.error
 import urllib.parse
@@ -14,11 +17,37 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Type
 
 from .catchall import CatchAllNamespace, TokensNamespace, WebhooksNamespace
 from .errors import APIError, parse_error_response
-from .types import MailboxDomain
+from .types import MailboxDomain, QuickMailbox
 
 DEFAULT_BASE_URL = "https://api.mail.td/api/v2"
-DEFAULT_USER_AGENT = "mailtd-python/3.0.0"
+DEFAULT_USER_AGENT = "mailtd-python/3.1.0"
 RETRYABLE_STATUS_CODES = frozenset({429, 503})
+_INITIAL_DIFFICULTY = 15
+_MAX_DIFFICULTY = 23
+_MAX_STEP_UPS = 3
+
+
+def _quick_password() -> str:
+    alphabet = string.ascii_letters + string.digits
+    while True:
+        password = "".join(secrets.choice(alphabet) for _ in range(6))
+        if any(map(str.isupper, password)) and any(map(str.islower, password)) and any(map(str.isdigit, password)):
+            return password
+
+
+def _mailbox_proof(address: str, difficulty: int, challenge: str) -> Dict[str, Any]:
+    """Hash the normalized address, Unix seconds and decimal nonce without separators."""
+    timestamp = int(time.time())
+    prefix = f"{address}{timestamp}".encode()
+    # A 24-bit prefix covers every difficulty supported by the server.
+    limit = (1 << (24 - difficulty)).to_bytes(3, "big")
+    nonce = 0
+    while hashlib.sha256(prefix + str(nonce).encode()).digest()[:3] >= limit:
+        nonce += 1
+    proof: Dict[str, Any] = {"t": timestamp, "n": str(nonce), "d": difficulty}
+    if challenge:
+        proof["token"] = challenge
+    return proof
 
 
 def normalize_api_v2_base_url(base_url: str) -> str:
@@ -322,6 +351,49 @@ class MailTD:
         if auth_key is not None:
             body["auth_key"] = auth_key
         return self._request_json("POST", "/token", json_body=body)
+
+    def quick(self) -> QuickMailbox:
+        """Create a random mailbox. Without a token, solve proof of work locally.
+
+        The returned mailbox token is separate from this client's credentials.
+        """
+        domains = [d for d in self._system_domains() if self.token or not d.pro_only]
+        if not domains:
+            raise ValueError("No system domains available")
+        domain = next((item.domain for item in domains if item.default), domains[0].domain).strip()
+        if not domain:
+            raise ValueError("Invalid system domain name")
+        address = f"{secrets.token_hex(10)}@{domain.lower()}"
+        password = _quick_password()
+        difficulty, challenge = _INITIAL_DIFFICULTY, ""
+        challenges: set[str] = set()
+        for step in range(_MAX_STEP_UPS + 1):
+            proof = None if self.token else _mailbox_proof(address, difficulty, challenge)
+            result = self.create_account(address, password=password, pow=proof)
+            if not isinstance(result, dict):
+                raise ValueError("Invalid mailbox creation response")
+            token = result.get("token")
+            if not isinstance(token, str) or not token or any(c.isspace() for c in token) or token in challenges:
+                raise ValueError("Invalid token in mailbox creation response")
+            if result.get("status") != "retry":
+                account_id = result.get("id")
+                if not isinstance(account_id, str) or not account_id.strip() or result.get("address") != address:
+                    raise ValueError("Invalid mailbox creation response")
+                return QuickMailbox(id=account_id, address=address, password=password, token=token)
+
+            # Only a step-up challenge confirms that the POST did not create a mailbox.
+            required = result.get("required_difficulty")
+            if (
+                self.token or "id" in result or "address" in result
+                or not isinstance(required, int) or not difficulty < required <= _MAX_DIFFICULTY
+            ):
+                raise ValueError("Invalid mailbox proof challenge")
+            if step == _MAX_STEP_UPS:
+                break
+            challenge, difficulty = token, required
+            challenges.add(challenge)
+            self._sleep_fn(1.0)  # The challenge counts against the creation rate limit.
+        raise ValueError("Mailbox proof challenge limit reached")
 
     def create_account(
         self,

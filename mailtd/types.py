@@ -6,6 +6,16 @@ from typing import Any, Dict, List, Literal, Mapping, Optional, Union
 HmacProvider = Literal["none", "generic"]
 
 
+@dataclass(frozen=True)
+class QuickMailbox:
+    """New mailbox credentials. Store the password before leaving this session."""
+
+    id: str
+    address: str
+    token: str = field(repr=False)
+    password: str = field(repr=False)
+
+
 # ── Domains ──────────────────────────────────────────────────────────────────
 
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import threading
@@ -106,6 +107,70 @@ def _json_resp(
 
 
 class TestMailTDSDK(unittest.TestCase):
+    def test_quick_with_step_up(self) -> None:
+        def handler(req: RecordedRequest) -> Tuple[int, Dict[str, str], bytes]:
+            if req["path"] == "/api/v2/system-domains":
+                return _json_resp({"domains": [{"domain": "other.test"}, {"domain": " Default.TEST ", "default": True}]})
+            body = json.loads(req["body"])
+            if body["pow"]["d"] == 15:
+                return _json_resp({"status": "retry", "required_difficulty": 16, "token": "challenge"})
+            return _json_resp({"id": "id", "address": body["address"], "token": "session"}, 201)
+
+        srv = _MockServer(handler)
+        self.addCleanup(srv.close)
+        delays: List[float] = []
+        client = MailTD(base_url=srv.base_url, sleep_fn=delays.append)
+        mailbox = client.quick()
+        self.assertEqual(delays, [1])
+        self.assertEqual(client.token, "")
+        self.assertEqual(mailbox.token, "session")
+        self.assertTrue(mailbox.address.endswith("@default.test"))
+        self.assertRegex(mailbox.password, r"^[A-Za-z0-9]{6}$")
+        for pattern in ("[A-Z]", "[a-z]", "[0-9]"):
+            self.assertRegex(mailbox.password, pattern)
+        self.assertNotIn(mailbox.password, repr(mailbox))
+        self.assertNotIn(mailbox.token, repr(mailbox))
+        self.assertEqual(len(srv.requests), 3)
+        for req, difficulty in zip(srv.requests[1:], [15, 16]):
+            self.assertEqual(req["path"], "/api/v2/accounts")
+            self.assertNotIn("authorization", req["headers"])
+            body = json.loads(req["body"])
+            self.assertEqual(body["address"], mailbox.address)
+            self.assertEqual(body["password"], mailbox.password)
+            proof = body["pow"]
+            self.assertEqual(proof["d"], difficulty)
+            self.assertEqual(proof.get("token"), "challenge" if difficulty == 16 else None)
+            candidate = f"{mailbox.address}{proof['t']}{proof['n']}".encode()
+            digest = hashlib.sha256(candidate).digest()
+            self.assertEqual(int.from_bytes(digest, "big") >> (256 - difficulty), 0)
+
+    def test_quick_never_replays_or_changes_credentials(self) -> None:
+        def handler(req: RecordedRequest) -> Tuple[int, Dict[str, str], bytes]:
+            if req["path"] == "/api/v2/system-domains":
+                return _json_resp({"domains": [{"domain": "example.org"}]})
+            auth = req["headers"].get("authorization")
+            if auth == "Bearer td_owner":
+                return _json_resp({"id": "id", "address": json.loads(req["body"])["address"], "token": "session"}, 201)
+            if auth == "Bearer td_expired":
+                return _json_resp({"error": "invalid_token"}, 401)
+            return _json_resp({"status": "retry", "required_difficulty": 15 if auth else 24, "token": "challenge"})
+
+        srv = _MockServer(handler)
+        self.addCleanup(srv.close)
+        for token in ["td_owner", "td_expired", "td_invalid", ""]:
+            with self.subTest(token=token):
+                count = len(srv.requests)
+                client = MailTD(token, base_url=srv.base_url)
+                if token == "td_owner":
+                    self.assertEqual(client.quick().token, "session")
+                else:
+                    with self.assertRaises(APIError if token == "td_expired" else ValueError):
+                        client.quick()
+                self.assertEqual(len(srv.requests), count + 2)
+                req = srv.requests[-1]
+                self.assertEqual(req["headers"].get("authorization"), "Bearer " + token if token else None)
+                self.assertEqual("pow" in json.loads(req["body"]), not token)
+
     def test_default_base_url_and_token_types(self) -> None:
         default_client = MailTD("td_owner_token")
         self.assertEqual(default_client.base_url, "https://api.mail.td/api/v2")
