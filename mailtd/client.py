@@ -20,7 +20,7 @@ from .errors import APIError, parse_error_response
 from .types import MailboxDomain, QuickMailbox
 
 DEFAULT_BASE_URL = "https://api.mail.td/api/v2"
-DEFAULT_USER_AGENT = "mailtd-python/3.1.0"
+DEFAULT_USER_AGENT = "mailtd-python/3.1.1"
 RETRYABLE_STATUS_CODES = frozenset({429, 503})
 _INITIAL_DIFFICULTY = 15
 _MAX_DIFFICULTY = 23

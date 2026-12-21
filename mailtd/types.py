@@ -832,12 +832,9 @@ class BillingPlanUsage:
 class BillingPlan:
     workspace_plan: str
     catchall_provisioned: bool
-    plus_cancel_at_period_end: bool
     limits: BillingPlanLimits
     account_tier: Optional[str] = None
     workspace_role: Optional[str] = None
-    plus_status: Optional[str] = None
-    plus_paid_until: Optional[str] = None
     usage: Optional[BillingPlanUsage] = None
 
     @classmethod
@@ -848,9 +845,6 @@ class BillingPlan:
             workspace_plan=str(data["workspace_plan"]),
             workspace_role=data.get("workspace_role"),
             catchall_provisioned=bool(data["catchall_provisioned"]),
-            plus_status=data.get("plus_status"),
-            plus_paid_until=data.get("plus_paid_until"),
-            plus_cancel_at_period_end=bool(data["plus_cancel_at_period_end"]),
             limits=BillingPlanLimits.from_dict(data["limits"]),
             usage=(
                 BillingPlanUsage.from_dict(usage_raw)

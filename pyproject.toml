@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mailtd"
-version = "3.1.0"
+version = "3.1.1"
 description = "Official Mail.td API v2 Python SDK for Email Testing, Private Inboxes, and Personal Mailboxes (pure stdlib)"
 readme = "README.md"
 requires-python = ">=3.9"

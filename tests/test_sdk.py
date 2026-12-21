@@ -345,10 +345,10 @@ class TestMailTDSDK(unittest.TestCase):
             if req["path"] == "/api/v2/domains":
                 return _json_resp(
                     {
-                        "error": "plus_required",
-                        "message": "Catch-All Plus plan is required for this operation",
+                        "error": "pro_required",
+                        "message": "active Mail.td Pro plan is required for this operation",
                         "request_id": "01950000-0000-7000-8000-000000000099",
-                        "details": {"plan": "free_trial", "required": "plus"},
+                        "details": {"plan": "free_trial", "required": "pro"},
                     },
                     status=402,
                 )
@@ -374,9 +374,9 @@ class TestMailTDSDK(unittest.TestCase):
                 client.catchall.create_domain("qa.example.com")
             err = ctx.exception
             self.assertEqual(err.status, 402)
-            self.assertEqual(err.code, "plus_required")
+            self.assertEqual(err.code, "pro_required")
             self.assertEqual(err.request_id, "01950000-0000-7000-8000-000000000099")
-            self.assertEqual(err.details, {"plan": "free_trial", "required": "plus"})
+            self.assertEqual(err.details, {"plan": "free_trial", "required": "pro"})
 
             with self.assertRaises(APIError) as ctx503:
                 client.catchall.get_billing_plan()
@@ -840,7 +840,7 @@ class TestMailTDSDK(unittest.TestCase):
             if (m, p) == ("GET", "/api/v2/teams"):
                 return _json_resp(
                     {
-                        "active_teams": [{"tenant_id": 1, "plan_id": "plus", "role": "owner", "is_personal": True}],
+                        "active_teams": [{"tenant_id": 1, "plan_id": "pro", "role": "owner", "is_personal": True}],
                         "pending_invitations": [],
                     }
                 )
@@ -855,21 +855,18 @@ class TestMailTDSDK(unittest.TestCase):
             if (m, p) == ("GET", "/api/v2/billing/plan"):
                 return _json_resp(
                     {
-                        "account_tier": "plus",
-                        "workspace_plan": "plus",
+                        "account_tier": "pro",
+                        "workspace_plan": "pro",
                         "workspace_role": "owner",
                         "catchall_provisioned": True,
-                        "plus_status": "active",
-                        "plus_paid_until": "2027-01-01T00:00:00Z",
-                        "plus_cancel_at_period_end": False,
                         "limits": {
                             "max_custom_domains": 100,
-                            "storage_limit_bytes": 104857600,
-                            "max_msg_size_bytes": 26214400,
+                            "storage_limit_bytes": 52428800,
+                            "max_msg_size_bytes": 10485760,
                             "daily_read_limit": None,
-                            "daily_receive_limit": 10000,
-                            "smtp_rps_limit": 100,
-                            "api_rps_limit": 100,
+                            "daily_receive_limit": 2000,
+                            "smtp_rps_limit": 20,
+                            "api_rps_limit": 20,
                             "max_seats": 10,
                         },
                         "usage": {
@@ -1085,13 +1082,13 @@ class TestMailTDSDK(unittest.TestCase):
             client.webhooks.delete(wh_id)
 
             # Catch-All Teams, Billing, Stats, Load Test
-            self.assertEqual(client.catchall.list_teams().active_teams[0].plan_id, "plus")
+            self.assertEqual(client.catchall.list_teams().active_teams[0].plan_id, "pro")
             self.assertEqual(len(client.catchall.list_members()), 1)
             self.assertEqual(client.catchall.invite_member("qa@example.com", "member").status, "pending")
             self.assertEqual(client.catchall.update_member_role(mem_id, "admin").role, "admin")
             client.catchall.remove_member(mem_id)
             plan = client.catchall.get_billing_plan()
-            self.assertEqual(plan.workspace_plan, "plus")
+            self.assertEqual(plan.workspace_plan, "pro")
             self.assertIsNotNone(plan.usage)
             self.assertEqual(client.catchall.get_team_stats(days=14).days, 14)
             lt = client.catchall.start_load_test(dom, 15)
